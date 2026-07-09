@@ -89,7 +89,7 @@ if go and topic.strip():
 
     st.session_state.history.append({"role": "user", "content": user_message})
 
-   with st.spinner("Sunny is thinking..."):
+    with st.spinner("Sunny is thinking..."):
         try:
             response = client.messages.create(
                 model=MODEL,
