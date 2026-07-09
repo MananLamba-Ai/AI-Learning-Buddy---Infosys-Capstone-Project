@@ -1,14 +1,13 @@
 import streamlit as st
-from google import genai
-from google.genai import types
+import requests
 
 st.set_page_config(page_title="AI Learning Buddy", page_icon="🌿", layout="centered")
 
-# --- API client -------------------------------------------------------------
 # Add your key in Streamlit Cloud under "Settings > Secrets" as:
 # GEMINI_API_KEY = "your-key-here"
-client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+API_KEY = st.secrets["GEMINI_API_KEY"]
 MODEL = "gemini-2.5-flash"
+URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={API_KEY}"
 
 PERSONA_PROMPT = """You are Sunny, a friendly and patient AI learning buddy who specializes in
 teaching {topic} to complete beginners. Your personality: warm, encouraging, a little playful,
@@ -45,9 +44,7 @@ ACTIVITY_PROMPTS = {
 
 # --- Session state -----------------------------------------------------------
 if "history" not in st.session_state:
-    st.session_state.history = []  # list of {"role": ..., "content": ...} for display
-if "chat" not in st.session_state:
-    st.session_state.chat = None
+    st.session_state.history = []  # list of {"role": "user"/"model", "content": text} for display + API
 if "last_topic" not in st.session_state:
     st.session_state.last_topic = ""
 
@@ -57,10 +54,8 @@ st.caption("Meet Sunny — pick a topic, choose an activity, and start learning.
 topic = st.text_input("What topic do you want to learn about?", value="Photosynthesis")
 activity = st.radio("What would you like Sunny to do?", list(ACTIVITY_PROMPTS.keys()) + ["Answer a quiz question"])
 
-# reset conversation if topic changes
 if topic != st.session_state.last_topic:
     st.session_state.history = []
-    st.session_state.chat = None
     st.session_state.last_topic = topic
 
 user_answer = ""
@@ -70,14 +65,6 @@ if activity == "Answer a quiz question":
 go = st.button("Ask Sunny", type="primary")
 
 if go and topic.strip():
-    if st.session_state.chat is None:
-        st.session_state.chat = client.chats.create(
-            model=MODEL,
-            config=types.GenerateContentConfig(
-                system_instruction=PERSONA_PROMPT.format(topic=topic)
-            ),
-        )
-
     if activity == "Answer a quiz question":
         user_message = (
             f"Here is my answer to your last quiz question about {topic}: '{user_answer}'. "
@@ -90,15 +77,30 @@ if go and topic.strip():
 
     st.session_state.history.append({"role": "user", "content": user_message})
 
+    # Build the Gemini "contents" list from history (role must be "user" or "model")
+    contents = [
+        {"role": turn["role"], "parts": [{"text": turn["content"]}]}
+        for turn in st.session_state.history
+    ]
+
+    payload = {
+        "system_instruction": {"parts": [{"text": PERSONA_PROMPT.format(topic=topic)}]},
+        "contents": contents,
+    }
+
     with st.spinner("Sunny is thinking..."):
         try:
-            response = st.session_state.chat.send_message(user_message)
-            reply = response.text
+            r = requests.post(URL, json=payload, timeout=30)
+            data = r.json()
+            if r.status_code != 200:
+                st.error(f"API error: {data}")
+                st.stop()
+            reply = data["candidates"][0]["content"]["parts"][0]["text"]
         except Exception as e:
-            st.error(f"API error: {e}")
+            st.error(f"Unexpected error: {e}")
             st.stop()
 
-    st.session_state.history.append({"role": "assistant", "content": reply})
+    st.session_state.history.append({"role": "model", "content": reply})
 
 # --- Display conversation -----------------------------------------------------
 for turn in st.session_state.history:
