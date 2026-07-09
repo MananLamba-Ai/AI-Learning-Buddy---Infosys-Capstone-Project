@@ -1,22 +1,14 @@
 import streamlit as st
-try:
-    from anthropic import Anthropic
-except Exception:
-    Anthropic = None
+from google import genai
+from google.genai import types
 
 st.set_page_config(page_title="AI Learning Buddy", page_icon="🌿", layout="centered")
 
 # --- API client -------------------------------------------------------------
 # Add your key in Streamlit Cloud under "Settings > Secrets" as:
-# ANTHROPIC_API_KEY = "sk-ant-..."
-if Anthropic is None:
-    st.error(
-        "Required package 'anthropic' is not installed. Please pip install anthropic and restart."
-    )
-    st.stop()
-
-client = Anthropic(api_key=st.secrets["ANTHROPIC_API_KEY"])
-MODEL = "claude-sonnet-5"
+# GEMINI_API_KEY = "your-key-here"
+client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+MODEL = "gemini-2.5-flash"
 
 PERSONA_PROMPT = """You are Sunny, a friendly and patient AI learning buddy who specializes in
 teaching {topic} to complete beginners. Your personality: warm, encouraging, a little playful,
@@ -53,7 +45,9 @@ ACTIVITY_PROMPTS = {
 
 # --- Session state -----------------------------------------------------------
 if "history" not in st.session_state:
-    st.session_state.history = []  # list of {"role": ..., "content": ...}
+    st.session_state.history = []  # list of {"role": ..., "content": ...} for display
+if "chat" not in st.session_state:
+    st.session_state.chat = None
 if "last_topic" not in st.session_state:
     st.session_state.last_topic = ""
 
@@ -66,6 +60,7 @@ activity = st.radio("What would you like Sunny to do?", list(ACTIVITY_PROMPTS.ke
 # reset conversation if topic changes
 if topic != st.session_state.last_topic:
     st.session_state.history = []
+    st.session_state.chat = None
     st.session_state.last_topic = topic
 
 user_answer = ""
@@ -75,7 +70,13 @@ if activity == "Answer a quiz question":
 go = st.button("Ask Sunny", type="primary")
 
 if go and topic.strip():
-    system_prompt = PERSONA_PROMPT.format(topic=topic)
+    if st.session_state.chat is None:
+        st.session_state.chat = client.chats.create(
+            model=MODEL,
+            config=types.GenerateContentConfig(
+                system_instruction=PERSONA_PROMPT.format(topic=topic)
+            ),
+        )
 
     if activity == "Answer a quiz question":
         user_message = (
@@ -91,13 +92,8 @@ if go and topic.strip():
 
     with st.spinner("Sunny is thinking..."):
         try:
-            response = client.messages.create(
-                model=MODEL,
-                max_tokens=500,
-                system=system_prompt,
-                messages=st.session_state.history,
-            )
-            reply = response.content[0].text
+            response = st.session_state.chat.send_message(user_message)
+            reply = response.text
         except Exception as e:
             st.error(f"API error: {e}")
             st.stop()
