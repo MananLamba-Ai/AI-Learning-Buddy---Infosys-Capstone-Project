@@ -89,14 +89,18 @@ if go and topic.strip():
 
     st.session_state.history.append({"role": "user", "content": user_message})
 
-    with st.spinner("Sunny is thinking..."):
-        response = client.messages.create(
-            model=MODEL,
-            max_tokens=500,
-            system=system_prompt,
-            messages=st.session_state.history,
-        )
-        reply = response.content[0].text
+   with st.spinner("Sunny is thinking..."):
+        try:
+            response = client.messages.create(
+                model=MODEL,
+                max_tokens=500,
+                system=system_prompt,
+                messages=st.session_state.history,
+            )
+            reply = response.content[0].text
+        except Exception as e:
+            st.error(f"API error: {e}")
+            st.stop()
 
     st.session_state.history.append({"role": "assistant", "content": reply})
 
