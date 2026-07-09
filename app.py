@@ -16,7 +16,7 @@ if Anthropic is None:
     st.stop()
 
 client = Anthropic(api_key=st.secrets["ANTHROPIC_API_KEY"])
-MODEL = "claude-sonnet-4-6"
+MODEL = "claude-sonnet-5"
 
 PERSONA_PROMPT = """You are Sunny, a friendly and patient AI learning buddy who specializes in
 teaching {topic} to complete beginners. Your personality: warm, encouraging, a little playful,
